@@ -1,0 +1,36 @@
+type: vision
+
+source:
+  src: 0
+  size: [640, 360]
+  fourcc: MJPG
+
+detect:
+  type: yolo
+  model: model/yui.engine
+  imgsz: 640
+  conf: 0.30
+  priority: [box, aruco]
+  min_size:
+    aruco: 50
+
+track:
+  enabled: true
+  hold_frames: 10
+
+offset:
+  mount: downward
+  hfov_deg: 70.0
+  fwd_cm: 3.3
+  left_cm: -1.3
+  real_cm:
+    box: 60.0
+    aruco: 50.0
+
+hud: true
+
+outputs:
+  mtx: rtsp://localhost:8554/cam
+  topic: /drone/detections
+  record: logs/vision_run.mp4
+  fps: 25

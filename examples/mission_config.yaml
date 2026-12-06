@@ -1,0 +1,31 @@
+type: mission
+
+drone:
+  backend: mavros
+  yaw_mode: auto
+  altitude_source: auto
+  acceptance_radius: 0.40
+  alt_tolerance: 0.35
+  log_path: logs/mission_blackbox.jsonl
+
+safety:
+  max_alt_m: 15.0
+  min_alt_m: 0.0
+  max_radius_m: 80.0
+  min_battery_v: 14.0
+  low_battery_action: RTL
+  require_gps_fix: true
+  min_satellites: 6
+  max_hdop: 2.5
+
+mission:
+  wait_guided: true
+  takeoff_alt: 1.5
+  lock_first_as_home: true
+  land_at_end: true
+  waypoints:
+    - [-7.95236071, 112.61381494, 1.0, 1, 0, 0]
+    - [-7.95236071, 112.61381494, 3.0, 1, 0, 0]
+    - [-7.95261362, 112.61375264, 3.0, 1, 1, 0]
+    - [-7.95261362, 112.61375264, 0.4, 0, 0, 1]
+    - [-7.95236071, 112.61381494, 3.0, 1, 0, 0]

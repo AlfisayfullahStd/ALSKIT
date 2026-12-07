@@ -1,4 +1,5 @@
 from contextlib import redirect_stdout
+import importlib.util
 import io
 import json
 from pathlib import Path
@@ -31,6 +32,8 @@ from alskit import (
 from alskit.cli import main as cli_main
 from alskit.flight.backends.mavlink import enu_to_mavlink_ned
 from alskit.flight.search import generate_grid_offsets, generate_spiral_offsets
+
+HAS_CV2 = importlib.util.find_spec("cv2") is not None
 
 
 class TestVisionV02(unittest.TestCase):
@@ -97,30 +100,41 @@ class TestVisionV02(unittest.TestCase):
         pipe.close()
         self.assertEqual(seen, ["box", "aruco"])
 
-    def test_video_recorder_and_multicamera(self):
+    def test_multicamera(self):
+        frames_a = [np.zeros((180, 320, 3), dtype=np.uint8) for _ in range(4)]
+        frames_b = [np.zeros((180, 320, 3), dtype=np.uint8) for _ in range(4)]
+
+        pipe_a = Pipeline(
+            source=ArraySource(frames_a),
+            detect=FnDetector(lambda _f: [Detection("box", 160, 90, 40, 40)]),
+            track=Kalman(),
+            hud=False,
+        )
+        pipe_b = Pipeline(
+            source=ArraySource(frames_b),
+            detect=FnDetector(lambda _f: [Detection("gate", 120, 80, 50, 50)]),
+            offset=OffsetCalculator(real_cm={"gate": 100.0}, mount="forward"),
+            hud=False,
+        )
+        mc = MultiCamera({"down": pipe_a, "front": pipe_b})
+        mc.run_until_done()
+
+        self.assertEqual(mc.latest_target("down").label, "box")
+        self.assertEqual(mc.latest_target("front").label, "gate")
+        self.assertEqual(mc.latest_target("front").mount, "forward")
+
+    @unittest.skipUnless(HAS_CV2, "OpenCV (cv2) not installed")
+    def test_video_recorder(self):
         with tempfile.TemporaryDirectory() as tmp:
             vid_path = Path(tmp) / "out.mp4"
-            frames_a = [np.zeros((180, 320, 3), dtype=np.uint8) for _ in range(4)]
-            frames_b = [np.zeros((180, 320, 3), dtype=np.uint8) for _ in range(4)]
-
-            pipe_a = Pipeline(
-                source=ArraySource(frames_a),
+            frames = [np.zeros((180, 320, 3), dtype=np.uint8) for _ in range(4)]
+            pipe = Pipeline(
+                source=ArraySource(frames),
                 detect=FnDetector(lambda _f: [Detection("box", 160, 90, 40, 40)]),
                 track=Kalman(),
                 outputs=Output(VideoRecorder(vid_path, fps=10), hud=True),
             )
-            pipe_b = Pipeline(
-                source=ArraySource(frames_b),
-                detect=FnDetector(lambda _f: [Detection("gate", 120, 80, 50, 50)]),
-                offset=OffsetCalculator(real_cm={"gate": 100.0}, mount="forward"),
-                hud=False,
-            )
-            mc = MultiCamera({"down": pipe_a, "front": pipe_b})
-            mc.run_until_done()
-
-            self.assertEqual(mc.latest_target("down").label, "box")
-            self.assertEqual(mc.latest_target("front").label, "gate")
-            self.assertEqual(mc.latest_target("front").mount, "forward")
+            pipe.run()
             self.assertTrue(vid_path.exists())
             self.assertGreater(vid_path.stat().st_size, 0)
 

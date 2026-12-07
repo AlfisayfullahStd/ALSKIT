@@ -1,3 +1,4 @@
+import importlib.util
 import unittest
 import numpy as np
 
@@ -13,6 +14,8 @@ from alskit.vision import (
     Pipeline,
 )
 from alskit.vision.detectors import select_best_detection
+
+HAS_CV2 = importlib.util.find_spec("cv2") is not None
 
 
 class TestVisionSubsystem(unittest.TestCase):
@@ -66,7 +69,7 @@ class TestVisionSubsystem(unittest.TestCase):
         self.assertAlmostEqual(res.z_m, 6.4, places=4)
         self.assertIsNotNone(res.drop_point_px)
 
-    def test_pipeline_with_array_source_and_hud(self):
+    def test_pipeline_with_array_source(self):
         frames = [np.zeros((360, 640, 3), dtype=np.uint8) for _ in range(4)]
 
         def detect_fn(frame):
@@ -75,30 +78,42 @@ class TestVisionSubsystem(unittest.TestCase):
             return [Detection("box", cx=330.0, cy=170.0, w=60.0, h=60.0)]
 
         captured = []
+        pipe = Pipeline(
+            source=ArraySource(frames),
+            detect=FnDetector(detect_fn),
+            track=Kalman(hold_frames=10),
+            offset=OffsetCalculator(real_cm={"box": 60.0}),
+            hud=False,
+            outputs=Output(CallbackOutput(lambda _f, t: captured.append(t)), hud=False),
+        )
+        processed = pipe.run()
+        self.assertEqual(processed, 4)
+        self.assertEqual(len(captured), 4)
+        self.assertEqual(captured[1].mode, "KALMAN_HOLD")
+
+    @unittest.skipUnless(HAS_CV2, "OpenCV (cv2) not installed")
+    def test_pipeline_with_hud_drawing(self):
+        frames = [np.zeros((360, 640, 3), dtype=np.uint8) for _ in range(2)]
         visual_frames = []
 
         class VisualSpy(CallbackOutput):
             is_visual = True
 
         out = Output(
-            CallbackOutput(lambda _f, t: captured.append(t)),
             VisualSpy(lambda img, _t: visual_frames.append(img)),
             hud=HUD(),
         )
         pipe = Pipeline(
             source=ArraySource(frames),
-            detect=FnDetector(detect_fn),
+            detect=FnDetector(lambda _f: [Detection("box", cx=330.0, cy=170.0, w=60.0, h=60.0)]),
             track=Kalman(hold_frames=10),
             offset=OffsetCalculator(real_cm={"box": 60.0}),
             outputs=out,
         )
         processed = pipe.run()
-        self.assertEqual(processed, 4)
-        self.assertEqual(len(captured), 4)
-        self.assertEqual(captured[1].mode, "KALMAN_HOLD")
-        self.assertEqual(len(visual_frames), 4)
+        self.assertEqual(processed, 2)
+        self.assertEqual(len(visual_frames), 2)
         self.assertEqual(visual_frames[0].shape, (360, 640, 3))
-        # HUD drew non-zero pixels on black canvas
         self.assertGreater(int(visual_frames[0].sum()), 0)
 
 

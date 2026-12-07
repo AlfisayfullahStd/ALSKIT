@@ -1,5 +1,7 @@
 """Custom exceptions raised by the ALSKIT framework."""
 
+from __future__ import annotations
+
 
 class AlskitError(Exception):
     """Base exception for all ALSKIT errors."""
